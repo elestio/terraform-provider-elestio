@@ -1,6 +1,6 @@
 resource "elestio_typesense" "example" {
   project_id    = "2500"
-  version       = "27.0.rc34"
+  version       = "30.2"
   provider_name = "netcup"
   datacenter    = "nbg"
   server_type   = "MEDIUM-2C-4G"
@@ -12,7 +12,7 @@ resource "elestio_typesense" "example" {
       "type"     = "input"
       "port"     = "22"
       "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
+      "targets"  = ["54.247.157.134/32", "176.34.69.0/32"] # Elestio backend. Add your own IP to connect over SSH
     },
     {
       "type"     = "input"
@@ -32,6 +32,6 @@ resource "elestio_typesense" "example" {
       "port"     = "443"
       "protocol" = "tcp"
       "targets"  = ["0.0.0.0/0", "::/0"]
-    },
+    }
   ]
 }

@@ -44,7 +44,7 @@ func ValidateRulesForCustomDomains(ctx context.Context, firewallUserRules types.
 	// If firewall_user_rules is null/unknown, use the default value for validation
 	rulesToValidate := firewallUserRules
 	if firewallUserRules.IsNull() || firewallUserRules.IsUnknown() {
-		rulesToValidate = CreateUserRulesDefaultValue(templateRules, hasCustomFirewallPorts)
+		rulesToValidate = CreateUserRulesDefaultValue(0, templateRules, hasCustomFirewallPorts)
 	}
 
 	return ValidatePort80Required(ctx, rulesToValidate, diags, attributePath)

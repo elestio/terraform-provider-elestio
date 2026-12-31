@@ -1,6 +1,6 @@
 resource "elestio_zitadel" "example" {
   project_id    = "2500"
-  version       = "stable"
+  version       = "latest"
   provider_name = "netcup"
   datacenter    = "nbg"
   server_type   = "MEDIUM-2C-4G"
@@ -12,7 +12,7 @@ resource "elestio_zitadel" "example" {
       "type"     = "input"
       "port"     = "22"
       "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
+      "targets"  = ["54.247.157.134/32", "176.34.69.0/32"] # Elestio backend. Add your own IP to connect over SSH
     },
     {
       "type"     = "input"
@@ -44,18 +44,6 @@ resource "elestio_zitadel" "example" {
       "port"     = "8443"
       "protocol" = "tcp"
       "targets"  = ["0.0.0.0/0", "::/0"]
-    },
-    {
-      "type"     = "input"
-      "port"     = "8587"
-      "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
-    },
-    {
-      "type"     = "input"
-      "port"     = "23456"
-      "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
-    },
+    }
   ]
 }

@@ -1,6 +1,6 @@
 resource "elestio_mautic" "example" {
   project_id    = "2500"
-  version       = "7.1-fpm"
+  version       = "7.2.4-fpm"
   provider_name = "netcup"
   datacenter    = "nbg"
   server_type   = "MEDIUM-2C-4G"
@@ -12,7 +12,7 @@ resource "elestio_mautic" "example" {
       "type"     = "input"
       "port"     = "22"
       "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
+      "targets"  = ["54.247.157.134/32", "176.34.69.0/32"] # Elestio backend. Add your own IP to connect over SSH
     },
     {
       "type"     = "input"
@@ -32,6 +32,6 @@ resource "elestio_mautic" "example" {
       "port"     = "443"
       "protocol" = "tcp"
       "targets"  = ["0.0.0.0/0", "::/0"]
-    },
+    }
   ]
 }

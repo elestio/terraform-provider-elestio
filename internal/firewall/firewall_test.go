@@ -6,6 +6,7 @@ import (
 
 	"github.com/elestio/elestio-go-api-client/v2"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 )
 
 func rule(port, proto, typ string) elestio.ServiceFirewallRule {
@@ -84,5 +85,33 @@ func TestDefaultTargetsAreNotMutableShared(t *testing.T) {
 	a[0] = "10.0.0.0/8"
 	if GetDefaultTargets()[0] == "10.0.0.0/8" {
 		t.Fatal("GetDefaultTargets returns shared mutable state")
+	}
+}
+
+func TestRequiredPortTargets(t *testing.T) {
+	open := GetDefaultTargets()
+	office := []string{"203.0.113.10/32"}
+
+	for name, c := range map[string]struct {
+		ssh, nebula []string
+		wantError   bool
+	}{
+		"defaults":          {open, open, false},
+		"restricted SSH":    {office, open, false},
+		"SSH without any":   {[]string{}, open, true},
+		"restricted Nebula": {open, office, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var diags diag.Diagnostics
+			set := ConvertElestioToTerraform([]elestio.ServiceFirewallRule{
+				{Port: "22", Protocol: "tcp", Type: "INPUT", Targets: c.ssh},
+				{Port: "4242", Protocol: "udp", Type: "INPUT", Targets: c.nebula},
+			}, &diags)
+			// An empty Go slice converts to a null set, which Terraform rejects too.
+			ValidateRequiredPorts(context.Background(), set, GetSystemRequiredPorts(), &diags, path.Root("firewall_user_rules"), "")
+			if diags.HasError() != c.wantError {
+				t.Fatalf("wantError=%v diags=%v", c.wantError, diags)
+			}
+		})
 	}
 }

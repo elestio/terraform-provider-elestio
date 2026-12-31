@@ -32,7 +32,7 @@ resource "elestio_postgresql" "database" {
       "type"     = "input"
       "port"     = "22"
       "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
+      "targets"  = ["54.247.157.134/32", "176.34.69.0/32"] # Elestio backend. Add your own IP to connect over SSH
     },
     {
       "type"     = "input"
@@ -75,11 +75,13 @@ resource "elestio_postgresql" "database" {
 The `firewall_user_rules` attribute is optional. When omitted, it includes:
 
 **Required system ports** (automatically included):
-- `22/tcp` - SSH access for Elestio automation (must have targets `["0.0.0.0/0", "::/0"]`)
+- `22/tcp` - SSH access for Elestio automation (defaults to the Elestio backend only, add your own IP to connect)
 - `4242/udp` - Nebula VPN for Global IP connectivity (must have targets `["0.0.0.0/0", "::/0"]`)
 - `80/tcp` - Let's Encrypt (when using custom domains, must have targets `["0.0.0.0/0", "::/0"]`)
 
-!> **Important** System ports **22/tcp**, **4242/udp**, and **80/tcp** (when using custom domains) must have **exactly** targets `["0.0.0.0/0", "::/0"]` - no additional targets allowed. These ports are critical for Elestio automation, Global IP connectivity, and SSL certificate generation.
+!> **Important** System ports **4242/udp** and **80/tcp** (when using custom domains) must have **exactly** targets `["0.0.0.0/0", "::/0"]`. These ports are needed for Global IP connectivity and SSL certificate generation.
+
+-> **Note** By default, **22/tcp** is open to the Elestio backend only. To connect over SSH, add your own IP to its `targets`, keeping the rest of the rules. The Elestio backend (`54.247.157.134` and `176.34.69.0`) is always allowed: the provider adds any missing address when it applies the rule. Some services, such as Ubuntu, Debian and CI-CD Target, also need `167.235.225.84` for health checks, which the provider adds for them.
 
 **Application-specific ports** (varies by service):
 - PostgreSQL: `80/tcp`, `443/tcp`, `25432/tcp` (note: not the standard 5432)
@@ -159,7 +161,7 @@ resource "elestio_postgresql" "database" {
   server_type   = "MEDIUM-2C-4G"
   
   firewall_user_rules = [
-    # Required system ports (must be exactly these targets)
+    # Required system ports
     {
       "type"     = "input"
       "port"     = "22"

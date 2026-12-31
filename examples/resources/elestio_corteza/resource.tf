@@ -1,6 +1,6 @@
 resource "elestio_corteza" "example" {
   project_id    = "2500"
-  version       = "2024.9.0-rc.5"
+  version       = "2024.9.10"
   provider_name = "netcup"
   datacenter    = "nbg"
   server_type   = "MEDIUM-2C-4G"
@@ -12,7 +12,7 @@ resource "elestio_corteza" "example" {
       "type"     = "input"
       "port"     = "22"
       "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
+      "targets"  = ["54.247.157.134/32", "176.34.69.0/32"] # Elestio backend. Add your own IP to connect over SSH
     },
     {
       "type"     = "input"
@@ -32,12 +32,6 @@ resource "elestio_corteza" "example" {
       "port"     = "443"
       "protocol" = "tcp"
       "targets"  = ["0.0.0.0/0", "::/0"]
-    },
-    {
-      "type"     = "input"
-      "port"     = "8924"
-      "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
-    },
+    }
   ]
 }

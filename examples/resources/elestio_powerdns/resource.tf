@@ -12,7 +12,7 @@ resource "elestio_powerdns" "example" {
       "type"     = "input"
       "port"     = "22"
       "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
+      "targets"  = ["54.247.157.134/32", "176.34.69.0/32"] # Elestio backend. Add your own IP to connect over SSH
     },
     {
       "type"     = "input"
@@ -24,6 +24,12 @@ resource "elestio_powerdns" "example" {
     {
       "type"     = "input"
       "port"     = "53/udp"
+      "protocol" = "tcp"
+      "targets"  = ["0.0.0.0/0", "::/0"]
+    },
+    {
+      "type"     = "input"
+      "port"     = "53/tcp"
       "protocol" = "tcp"
       "targets"  = ["0.0.0.0/0", "::/0"]
     },
@@ -50,6 +56,6 @@ resource "elestio_powerdns" "example" {
       "port"     = "44350"
       "protocol" = "tcp"
       "targets"  = ["0.0.0.0/0", "::/0"]
-    },
+    }
   ]
 }

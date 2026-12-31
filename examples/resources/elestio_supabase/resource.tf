@@ -1,6 +1,6 @@
 resource "elestio_supabase" "example" {
   project_id    = "2500"
-  version       = "2025.12.17-sha-43f4f7f"
+  version       = "2026.12.07-sha-9140cc7"
   provider_name = "netcup"
   datacenter    = "nbg"
   server_type   = "MEDIUM-2C-4G"
@@ -12,7 +12,7 @@ resource "elestio_supabase" "example" {
       "type"     = "input"
       "port"     = "22"
       "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
+      "targets"  = ["54.247.157.134/32", "176.34.69.0/32"] # Elestio backend. Add your own IP to connect over SSH
     },
     {
       "type"     = "input"
@@ -38,6 +38,6 @@ resource "elestio_supabase" "example" {
       "port"     = "5432"
       "protocol" = "tcp"
       "targets"  = ["0.0.0.0/0", "::/0"]
-    },
+    }
   ]
 }

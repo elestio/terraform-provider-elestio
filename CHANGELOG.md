@@ -450,3 +450,25 @@ The Elestio API allows only 15 sign-ins per hour per account, which CI pipelines
 - Built with Go 1.26.10 (was 1.26.8) and `golang.org/x/net` 0.60.0 (was 0.59.0). This fixes ten advisories in the Go standard library and `x/net` that were published after v0.30.1 (HTTP/2 and HTTP/1 handling in `net/http`, `crypto/tls`, `crypto/x509`, MIME parsing). v0.30.1 was built with the older toolchain, so upgrade from it to this release.
 - Removed the `GO-2026-6443` entry from the govulncheck allowlist, because it is no longer reported.
 
+## v0.31.0 (31 December, 2026)
+
+### Changes
+
+- **Action may be required: SSH is no longer open to everyone by default.** The default `22/tcp` rule of `firewall_user_rules` now allows the Elestio backend only (`54.247.157.134` and `176.34.69.0`, plus `167.235.225.84` for services that need it for health checks, such as Ubuntu, Debian and CI-CD Target). If you rely on the default, the next `terraform apply` closes SSH to your own IP: add it to the `targets` of the `22` rule first. If your configuration sets `0.0.0.0/0` on port 22, it stays open to everyone.
+- The `22/tcp` rule can now be restricted to your own CIDR blocks. The rule is still required, and the provider adds any missing Elestio address when it applies it.
+
+### Template catalog
+
+The list of services was updated from the Elestio catalog: new resources were added, and ScyllaDB, SFTPGo, Joplin, Lobsters, FlowiseAI, Meteroid and BTCPay are now deprecated.
+
+New services can no longer be deployed on a disabled template, including the ones deprecated in earlier versions, such as SurrealDB, MongoDB and Airbyte. Replacing such a service is refused too. Existing services keep working.
+
+Some services have different default ports. **If you don't set `firewall_user_rules`, review the plan before applying:** a port that is no longer in the default list will be closed. K3S, MicroK8s, k0s, HAProxy, Pangolin, Vibecoder and Jitsi now have their firewall enabled by default.
+
+### Services without a port list
+
+For CI-CD Target, Fugu, OpenResty, Mapzy and Jibri, the provider no longer turns off the firewall that Elestio sets up, unless you set `firewall_enabled = false`. Existing services keep their current setting.
+
+### Security
+
+- Built with Go 1.26.12 (was 1.26.10) and `golang.org/x/net` 0.64.0 (was 0.60.0). This fixes four advisories in `net/http` (GO-2026-6859, GO-2026-7049, GO-2026-7051 and GO-2026-7052).

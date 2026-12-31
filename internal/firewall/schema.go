@@ -1,6 +1,7 @@
 package firewall
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -11,7 +12,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -27,7 +31,7 @@ func TargetsDefaultValue() types.Set {
 }
 
 // CreateUserRulesDefaultValue creates the default firewall rules from template rules
-func CreateUserRulesDefaultValue(templateRules []elestio.ServiceFirewallRule, hasCustomFirewallPorts bool) types.Set {
+func CreateUserRulesDefaultValue(templateID int64, templateRules []elestio.ServiceFirewallRule, hasCustomFirewallPorts bool) types.Set {
 	// If firewall is disabled by default (no custom firewall ports), return empty array
 	if !hasCustomFirewallPorts {
 		emptySet, _ := types.SetValue(types.ObjectType{AttrTypes: models.FirewallRuleAttrTypes}, []attr.Value{})
@@ -39,6 +43,11 @@ func CreateUserRulesDefaultValue(templateRules []elestio.ServiceFirewallRule, ha
 	diags := &diag.Diagnostics{}
 
 	for _, requiredRule := range GetRequiredSystemPorts() {
+		// SSH is open to the Elestio backend only, as on a new service.
+		if isSSHRule(requiredRule) {
+			requiredRule.Targets = requiredSSHTargets(templateID)
+		}
+
 		ruleObj := ConvertRuleToTerraformObject(requiredRule, diags)
 		if !diags.HasError() {
 			firewallRulesObjs = append(firewallRulesObjs, ruleObj)
@@ -58,8 +67,8 @@ func CreateUserRulesDefaultValue(templateRules []elestio.ServiceFirewallRule, ha
 }
 
 // UserRulesSchema returns the schema for firewall_user_rules
-func UserRulesSchema(templateRules []elestio.ServiceFirewallRule, hasCustomFirewallPorts bool, supportsCustomDomains bool) schema.SetNestedAttribute {
-	description := "Firewall rules for the service. **Required ports (must use exactly `[\"0.0.0.0/0\", \"::/0\"]`):** `22/tcp` (SSH), `4242/udp` (Nebula VPN)"
+func UserRulesSchema(templateID int64, templateRules []elestio.ServiceFirewallRule, hasCustomFirewallPorts bool, supportsCustomDomains bool) schema.SetNestedAttribute {
+	description := "Firewall rules for the service. **Required ports:** `22/tcp` (SSH, by default open to the Elestio backend only: add your own IP to connect), and with exactly `[\"0.0.0.0/0\", \"::/0\"]`: `4242/udp` (Nebula VPN)"
 
 	if supportsCustomDomains {
 		description += ", `80/tcp` (Let's Encrypt for custom domains)"
@@ -76,14 +85,25 @@ func UserRulesSchema(templateRules []elestio.ServiceFirewallRule, hasCustomFirew
 		description += strings.Join(ruleParts, ", ") + "."
 	}
 
-	defaultRules := CreateUserRulesDefaultValue(templateRules, hasCustomFirewallPorts)
+	defaultRules := CreateUserRulesDefaultValue(templateID, templateRules, hasCustomFirewallPorts)
 	defaultFirewallEnabled := hasCustomFirewallPorts
 
-	return schema.SetNestedAttribute{
+	// Services without a port list have no default: the firewall the API sets up
+	// on them is left as it is unless the user configures it.
+	var defaultValue defaults.Set
+	var planModifiers []planmodifier.Set
+	if hasCustomFirewallPorts {
+		defaultValue = setdefault.StaticValue(defaultRules)
+	} else {
+		planModifiers = []planmodifier.Set{setplanmodifier.UseStateForUnknown()}
+	}
+
+	attribute := schema.SetNestedAttribute{
 		MarkdownDescription: description,
 		Optional:            true,
 		Computed:            true,
-		Default:             setdefault.StaticValue(defaultRules),
+		Default:             defaultValue,
+		PlanModifiers:       planModifiers,
 		Validators: []validator.Set{
 			FirewallRulesConditional(defaultRules, defaultFirewallEnabled),
 		},
@@ -111,12 +131,58 @@ func UserRulesSchema(templateRules []elestio.ServiceFirewallRule, hasCustomFirew
 					},
 				},
 				"targets": schema.SetAttribute{
-					MarkdownDescription: "CIDR blocks allowed to access this port. Use `[\"0.0.0.0/0\", \"::/0\"]` to allow access from all IPv4/IPv6 addresses. **Note:** Required system ports (22/tcp/input, 4242/udp/input, and 80/tcp/input when using custom domains) must have exactly these two targets and cannot have additional target restrictions.",
+					MarkdownDescription: "CIDR blocks allowed to access this port. Use `[\"0.0.0.0/0\", \"::/0\"]` to allow access from all IPv4/IPv6 addresses. **Note:** 4242/udp/input, and 80/tcp/input when using custom domains, must have exactly these two targets. 22/tcp/input can be restricted to your own CIDR blocks. The Elestio backend (`54.247.157.134` and `176.34.69.0`) is always allowed: the provider adds any missing address when it applies the rule. Some services, such as Ubuntu, Debian and CI-CD Target, also need `167.235.225.84` for health checks, which the provider adds for them.",
 					Required:            true,
 					ElementType:         types.StringType,
 				},
 			},
 		},
+	}
+
+	if !hasCustomFirewallPorts {
+		keepRulesFromState(&attribute.NestedObject)
+	}
+
+	return attribute
+}
+
+// keepRulesFromState lets Terraform keep the rules in state when the user sets
+// none. Terraform does that only if the nested attributes are computed: with
+// required ones it plans a removal, and every plan then shows changes. A
+// validator keeps them mandatory in the configuration.
+func keepRulesFromState(object *schema.NestedAttributeObject) {
+	for name, attribute := range object.Attributes {
+		switch a := attribute.(type) {
+		case schema.StringAttribute:
+			a.Required, a.Optional, a.Computed = false, true, true
+			object.Attributes[name] = a
+		case schema.SetAttribute:
+			a.Required, a.Optional, a.Computed = false, true, true
+			object.Attributes[name] = a
+		}
+	}
+	object.Validators = append(object.Validators, completeRule{})
+}
+
+type completeRule struct{}
+
+func (completeRule) Description(context.Context) string {
+	return "type, port, protocol and targets must all be set"
+}
+
+func (v completeRule) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v completeRule) ValidateObject(ctx context.Context, req validator.ObjectRequest, resp *validator.ObjectResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	for name, value := range req.ConfigValue.Attributes() {
+		if value.IsNull() {
+			resp.Diagnostics.AddAttributeError(req.Path.AtName(name), "Missing Required Argument", v.Description(ctx)+": "+name+" is missing.")
+		}
 	}
 }
 

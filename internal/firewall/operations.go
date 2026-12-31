@@ -10,13 +10,13 @@ import (
 )
 
 // Enable enables the firewall with user rules
-func Enable(ctx context.Context, serviceID string, planRules types.Set, diags *diag.Diagnostics, client *elestio.Client) error {
+func Enable(ctx context.Context, serviceID string, templateID int64, planRules types.Set, diags *diag.Diagnostics, client *elestio.Client) error {
 	userRules := ConvertTerraformToElestio(ctx, planRules, diags)
 	if diags.HasError() {
 		return fmt.Errorf("failed to convert firewall rules")
 	}
 
-	if err := client.Service.EnableFirewallWithRules(serviceID, userRules); err != nil {
+	if err := client.Service.EnableFirewallWithRules(serviceID, withAutomationTargets(userRules, templateID)); err != nil {
 		return fmt.Errorf("failed to enable firewall with rules: %s", err)
 	}
 
@@ -24,15 +24,15 @@ func Enable(ctx context.Context, serviceID string, planRules types.Set, diags *d
 }
 
 // Update updates firewall rules, optionally removing API-managed tool ports
-func Update(ctx context.Context, serviceID string, apiRules []elestio.ServiceFirewallRule, planRules types.Set, removeToolPorts bool, diags *diag.Diagnostics, client *elestio.Client) error {
+func Update(ctx context.Context, serviceID string, templateID int64, apiRules []elestio.ServiceFirewallRule, planRules types.Set, removeToolPorts bool, diags *diag.Diagnostics, client *elestio.Client) error {
 	userRules := ConvertTerraformToElestio(ctx, planRules, diags)
 	if diags.HasError() {
 		return fmt.Errorf("failed to convert firewall rules")
 	}
 
-	mergedRules := MergeWithToolPorts(userRules, apiRules, removeToolPorts)
+	mergedRules := keepSSHRule(MergeWithToolPorts(userRules, apiRules, removeToolPorts), apiRules)
 
-	if err := client.Service.UpdateFirewallRules(serviceID, mergedRules); err != nil {
+	if err := client.Service.UpdateFirewallRules(serviceID, withAutomationTargets(mergedRules, templateID)); err != nil {
 		return fmt.Errorf("failed to update firewall rules: %s", err)
 	}
 
@@ -43,6 +43,7 @@ func Update(ctx context.Context, serviceID string, apiRules []elestio.ServiceFir
 func ApplyChangesIfNeeded(
 	ctx context.Context,
 	serviceID string,
+	templateID int64,
 	apiRules []elestio.ServiceFirewallRule,
 	stateUserRules types.Set,
 	stateRemoveToolPorts types.Bool,
@@ -56,7 +57,9 @@ func ApplyChangesIfNeeded(
 
 	needsUpdate := false
 
-	if rulesChanged {
+	// The live SSH rule can lack a backend address while the state rules equal
+	// the plan, so it is checked separately.
+	if rulesChanged || lacksAutomationTargets(apiRules, templateID) {
 		needsUpdate = true
 	} else if removeToolPortsChanged && planRemoveToolPorts.ValueBool() {
 		// Only update if there are actual API-managed tool ports to remove
@@ -67,7 +70,7 @@ func ApplyChangesIfNeeded(
 	}
 
 	if needsUpdate {
-		return Update(ctx, serviceID, apiRules, planUserRules, planRemoveToolPorts.ValueBool(), diags, client)
+		return Update(ctx, serviceID, templateID, apiRules, planUserRules, planRemoveToolPorts.ValueBool(), diags, client)
 	}
 
 	return nil

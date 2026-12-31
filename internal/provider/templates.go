@@ -3,6 +3,7 @@ package provider
 import (
 	_ "embed"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/elestio/elestio-go-api-client/v2"
@@ -40,6 +41,10 @@ type (
 		ResourceName       string
 		DocumentationName  string
 		DeprecationMessage string
+		// FirewallPorts are kept so existing configurations stay valid.
+		FirewallPorts string
+		// DefaultVersion is kept so version stays optional.
+		DefaultVersion string
 	}
 )
 
@@ -132,6 +137,62 @@ func getDeprecatedResourcesConfig() []DeprecatedResource {
 			DocumentationName:  "SurrealDB",
 			DeprecationMessage: "This resource is no more supported by Elestio and will be removed in the next major version of the provider.",
 		},
+		{
+			TemplateId:         68,
+			ResourceName:       "scylladb",
+			DocumentationName:  "ScyllaDB",
+			DeprecationMessage: "This resource is no more supported by Elestio and will be removed in the next major version of the provider.",
+			FirewallPorts:      "80,443,26443",
+			DefaultVersion:     "latest",
+		},
+		{
+			TemplateId:         200,
+			ResourceName:       "joplin",
+			DocumentationName:  "Joplin",
+			DeprecationMessage: "This resource is no more supported by Elestio and will be removed in the next major version of the provider.",
+			FirewallPorts:      "80,443",
+			DefaultVersion:     "latest",
+		},
+		{
+			TemplateId:         537,
+			ResourceName:       "meteroid",
+			DocumentationName:  "Meteroid",
+			DeprecationMessage: "This resource is no more supported by Elestio and will be removed in the next major version of the provider.",
+			FirewallPorts:      "80,443,8084,50061",
+			DefaultVersion:     "latest",
+		},
+		{
+			TemplateId:         260,
+			ResourceName:       "sftpgo",
+			DocumentationName:  "SFTPGo",
+			DeprecationMessage: "This resource is no more supported by Elestio and will be removed in the next major version of the provider.",
+			FirewallPorts:      "80,443,2022,21,40080",
+			DefaultVersion:     "latest",
+		},
+		{
+			TemplateId:         283,
+			ResourceName:       "btcpay",
+			DocumentationName:  "BTCPay",
+			DeprecationMessage: "This resource is no more supported by Elestio and will be removed in the next major version of the provider.",
+			FirewallPorts:      "80,443",
+			DefaultVersion:     "latest",
+		},
+		{
+			TemplateId:         315,
+			ResourceName:       "flowiseai",
+			DocumentationName:  "FlowiseAI",
+			DeprecationMessage: "This resource is no more supported by Elestio and will be removed in the next major version of the provider.",
+			FirewallPorts:      "443,80",
+			DefaultVersion:     "latest",
+		},
+		{
+			TemplateId:         336,
+			ResourceName:       "lobsters",
+			DocumentationName:  "Lobsters",
+			DeprecationMessage: "This resource is no more supported by Elestio and will be removed in the next major version of the provider.",
+			FirewallPorts:      "443,80",
+			DefaultVersion:     "latest",
+		},
 	}
 }
 
@@ -212,6 +273,23 @@ func CreateServiceTemplateFromRaw(template RawTemplate) *ServiceTemplate {
 	}
 }
 
+// isDisabledTemplate reports whether Elestio disabled the template: it has a
+// deprecated resource and is no longer in the catalog. Renamed templates are
+// still in the catalog, so their old resources keep working.
+func isDisabledTemplate(templateID int64) bool {
+	isTemplate := func(c DeprecatedResource) bool { return c.TemplateId == templateID }
+	if templateID == 0 || !slices.ContainsFunc(getDeprecatedResourcesConfig(), isTemplate) {
+		return false
+	}
+
+	templatesList, err := LoadTemplatesList()
+	if err != nil {
+		return false
+	}
+
+	return !slices.ContainsFunc(templatesList.Templates, func(t RawTemplate) bool { return t.ID == templateID })
+}
+
 // GetDeprecatedServiceResources returns the list of deprecated service resources
 func GetDeprecatedServiceResources() []func() resource.Resource {
 	deprecatedConfigs := getDeprecatedResourcesConfig()
@@ -220,14 +298,17 @@ func GetDeprecatedServiceResources() []func() resource.Resource {
 	for _, config := range deprecatedConfigs {
 		// Capture the config in the closure to avoid variable capture issues
 		config := config
+		firewallRules, hasCustomFirewallPorts := ParseFirewallRules(config.FirewallPorts)
 		resources = append(resources, func() resource.Resource {
 			return NewServiceResource(&ServiceTemplate{
 				TemplateId:             config.TemplateId,
 				ResourceName:           config.ResourceName,
 				DocumentationName:      config.DocumentationName,
+				DefaultVersion:         config.DefaultVersion,
 				DeprecationMessage:     config.DeprecationMessage,
 				Category:               "Deprecated",
-				HasCustomFirewallPorts: false,
+				FirewallRules:          firewallRules,
+				HasCustomFirewallPorts: hasCustomFirewallPorts,
 			})
 		})
 	}

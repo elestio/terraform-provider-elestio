@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"github.com/elestio/terraform-provider-elestio/internal/firewall"
 	"strings"
 	"testing"
 
@@ -68,6 +69,35 @@ func assertSecretsSensitive(t *testing.T, prefix string, attrs map[string]rschem
 
 		if nested, ok := a.(rschema.SingleNestedAttribute); ok {
 			assertSecretsSensitive(t, full, nested.Attributes, sensitive)
+		}
+	}
+}
+
+func TestFirewallHasNoDefaultWithoutPortList(t *testing.T) {
+	if firewallEnabledSchema(false).Default != nil {
+		t.Error("firewall_enabled must have no default without a port list")
+	}
+	if firewallEnabledSchema(true).Default == nil {
+		t.Error("firewall_enabled must default to true with a port list")
+	}
+
+	rules := firewall.UserRulesSchema(0, nil, false, true)
+	if rules.Default != nil || len(rules.PlanModifiers) == 0 {
+		t.Error("firewall_user_rules must keep the API's rules without a port list")
+	}
+}
+
+func TestIsDisabledTemplate(t *testing.T) {
+	for id, want := range map[int64]bool{
+		283:    true,  // BTCPay, disabled
+		375:    true,  // SurrealDB, disabled
+		11:     false, // PostgreSQL, also has the old postgres resource
+		347:    false, // Cal, also has the old cal_com resource
+		0:      false,
+		999999: false, // unknown to this provider version
+	} {
+		if got := isDisabledTemplate(id); got != want {
+			t.Errorf("isDisabledTemplate(%d) = %v, want %v", id, got, want)
 		}
 	}
 }

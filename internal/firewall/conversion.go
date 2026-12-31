@@ -130,8 +130,13 @@ func ConvertTerraformToElestio(ctx context.Context, rulesSet types.Set, diags *d
 }
 
 // ExtractUserRules filters API rules, excluding API-managed tool ports to prevent state drift
-func ExtractUserRules(ctx context.Context, apiRules []elestio.ServiceFirewallRule, planUserRules types.Set, diags *diag.Diagnostics) types.Set {
-	planRulesMap := buildFirewallRulesKeySet(ctx, planUserRules, diags)
+func ExtractUserRules(ctx context.Context, templateID int64, apiRules []elestio.ServiceFirewallRule, planUserRules types.Set, diags *diag.Diagnostics) types.Set {
+	planRules := buildFirewallRulesMap(ctx, planUserRules, diags)
+
+	var sshTargets []string
+	if ssh, ok := planRules[MakeFirewallRuleKey("22", "tcp", "input")]; ok {
+		diags.Append(ssh.Targets.ElementsAs(ctx, &sshTargets, true)...)
+	}
 
 	var userRulesObjs []attr.Value
 	for _, rule := range apiRules {
@@ -141,7 +146,12 @@ func ExtractUserRules(ctx context.Context, apiRules []elestio.ServiceFirewallRul
 		key := MakeFirewallRuleKey(port, protocol, ruleType)
 
 		// Skip API-managed tool ports (not explicitly in user config)
-		if IsToolPort(port, protocol, ruleType) && !planRulesMap[key] {
+		if _, planned := planRules[key]; IsToolPort(port, protocol, ruleType) && !planned {
+			continue
+		}
+
+		rule, ok := withoutAutomationTargets(rule, sshTargets, templateID)
+		if !ok {
 			continue
 		}
 

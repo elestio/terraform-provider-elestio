@@ -19,6 +19,13 @@ templates=$(cat $templates_file)
 generate_firewall_rules() {
   local firewallPorts="$1"
   local tmpfile="$2"
+  local templateID="$3"
+
+  # SSH is open to the Elestio backend only. Keep in sync with internal/firewall/automation.go.
+  local sshTargets='"54.247.157.134/32", "176.34.69.0/32"'
+  case " 36 38 70 115 179 180 214 215 234 235 261 270 288 304 375 467 " in
+    *" $templateID "*) sshTargets="$sshTargets, \"167.235.225.84/32\"" ;;
+  esac
   
   if [[ -z "$firewallPorts" ]] || [[ "$firewallPorts" == "null" ]]; then
     return
@@ -31,7 +38,7 @@ generate_firewall_rules() {
   echo "      \"type\"     = \"input\"" >> "$tmpfile"
   echo "      \"port\"     = \"22\"" >> "$tmpfile"
   echo "      \"protocol\" = \"tcp\"" >> "$tmpfile"
-  echo "      \"targets\"  = [\"0.0.0.0/0\", \"::/0\"]" >> "$tmpfile"
+  echo "      \"targets\"  = [$sshTargets] # Elestio backend. Add your own IP to connect over SSH" >> "$tmpfile"
   echo "    }," >> "$tmpfile"
   echo "    {" >> "$tmpfile"
   echo "      \"type\"     = \"input\"" >> "$tmpfile"
@@ -93,7 +100,7 @@ while read -r template; do
   # Insert firewall rules if we have them
   if [[ -n "$firewallPorts" ]] && [[ "$firewallPorts" != "null" ]]; then
     tmpFirewallFile=$(mktemp)
-    generate_firewall_rules "$firewallPorts" "$tmpFirewallFile"
+    generate_firewall_rules "$firewallPorts" "$tmpFirewallFile" "$(echo "$decoded" | jq -r '.id')"
     
     # Replace placeholder with firewall rules
     awk '/\[TEMPLATE_FIREWALL_RULES\]/ { system("cat '"$tmpFirewallFile"'"); next } 1' "$tmpResourceFile" > "$dirPath/resource.tf"

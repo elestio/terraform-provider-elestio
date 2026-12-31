@@ -12,7 +12,7 @@ resource "elestio_kafka" "example" {
       "type"     = "input"
       "port"     = "22"
       "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
+      "targets"  = ["54.247.157.134/32", "176.34.69.0/32", "167.235.225.84/32"] # Elestio backend. Add your own IP to connect over SSH
     },
     {
       "type"     = "input"
@@ -35,19 +35,7 @@ resource "elestio_kafka" "example" {
     },
     {
       "type"     = "input"
-      "port"     = "2181"
-      "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
-    },
-    {
-      "type"     = "input"
       "port"     = "9092"
-      "protocol" = "tcp"
-      "targets"  = ["0.0.0.0/0", "::/0"]
-    },
-    {
-      "type"     = "input"
-      "port"     = "19092"
       "protocol" = "tcp"
       "targets"  = ["0.0.0.0/0", "::/0"]
     },
@@ -57,5 +45,11 @@ resource "elestio_kafka" "example" {
       "protocol" = "tcp"
       "targets"  = ["0.0.0.0/0", "::/0"]
     },
+    {
+      "type"     = "input"
+      "port"     = "9093"
+      "protocol" = "tcp"
+      "targets"  = ["0.0.0.0/0", "::/0"]
+    }
   ]
 }

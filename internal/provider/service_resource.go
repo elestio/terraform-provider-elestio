@@ -22,6 +22,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
@@ -680,12 +681,7 @@ func (r *ServiceResource) Schema(ctx context.Context, req resource.SchemaRequest
 					" `0 = Sunday`, `1 = Monday`, ..., `6 = Saturday`, `-1 = Everyday`",
 				Computed: true,
 			},
-			"firewall_enabled": schema.BoolAttribute{
-				MarkdownDescription: fmt.Sprintf("Service firewall state. **Default** `%t`.", r.HasCustomFirewallPorts),
-				Optional:            true,
-				Computed:            true,
-				Default:             booldefault.StaticBool(r.HasCustomFirewallPorts),
-			},
+			"firewall_enabled": firewallEnabledSchema(r.HasCustomFirewallPorts),
 			"firewall_id": schema.StringAttribute{
 				MarkdownDescription: "Service firewall id.",
 				Computed:            true,
@@ -694,7 +690,7 @@ func (r *ServiceResource) Schema(ctx context.Context, req resource.SchemaRequest
 				MarkdownDescription: "Service firewall ports.",
 				Computed:            true,
 			},
-			"firewall_user_rules": firewall.UserRulesSchema(r.FirewallRules, r.HasCustomFirewallPorts, r.Category != "Databases & Cache"),
+			"firewall_user_rules": firewall.UserRulesSchema(r.TemplateId, r.FirewallRules, r.HasCustomFirewallPorts, r.Category != "Databases & Cache"),
 			"firewall_tool_rules": firewall.ToolRulesSchema(),
 			"firewall_remove_tool_ports": schema.BoolAttribute{
 				MarkdownDescription: "When `true`, removes API-managed tool ports (VS Code, Terminal, etc.) that are not explicitly defined in `firewall_user_rules`." +
@@ -785,6 +781,26 @@ func (r *ServiceResource) ValidateConfig(ctx context.Context, req resource.Valid
 	}
 }
 
+// firewallEnabledSchema returns the schema of firewall_enabled. A service with a
+// port list has its firewall on by default. For the others there is no default:
+// the API's choice is kept unless the user sets one.
+func firewallEnabledSchema(hasCustomFirewallPorts bool) schema.BoolAttribute {
+	attribute := schema.BoolAttribute{
+		MarkdownDescription: "Service firewall state. **Default** `true`.",
+		Optional:            true,
+		Computed:            true,
+	}
+
+	if hasCustomFirewallPorts {
+		attribute.Default = booldefault.StaticBool(true)
+		return attribute
+	}
+
+	attribute.MarkdownDescription = "Service firewall state. When not set, the firewall chosen by Elestio is kept."
+	attribute.PlanModifiers = []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}
+	return attribute
+}
+
 func (r *ServiceResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	// Prevent panic if the provider has not been configured.
 	if req.ProviderData == nil {
@@ -825,6 +841,17 @@ func (r *ServiceResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 		templateId = r.TemplateId
 	} else {
 		templateId = plan.TemplateId.ValueInt64()
+	}
+
+	// No new service on a disabled template. Existing ones keep working. A
+	// replacement is planned with a null state too, so it fails before the
+	// current server is destroyed.
+	if req.State.Raw.IsNull() && isDisabledTemplate(templateId) {
+		resp.Diagnostics.AddError(
+			"Template No Longer Available",
+			fmt.Sprintf("Elestio has disabled template %d, so new services cannot be deployed with it. Existing services keep working.", templateId),
+		)
+		return
 	}
 
 	if err := validateProviderConfig(
@@ -1143,9 +1170,10 @@ func (r *ServiceResource) updateElestioService(ctx context.Context, service *ele
 	}
 
 	// Update firewall if the state changed
-	if !state.FirewallEnabled.Equal(plan.FirewallEnabled) {
+	// Unknown means the user did not set it and there is no default: keep it.
+	if !plan.FirewallEnabled.IsUnknown() && !state.FirewallEnabled.Equal(plan.FirewallEnabled) {
 		if plan.FirewallEnabled.ValueBool() {
-			if err := firewall.Enable(ctx, service.ID, plan.FirewallUserRules, diags, r.client); err != nil {
+			if err := firewall.Enable(ctx, service.ID, service.TemplateID, plan.FirewallUserRules, diags, r.client); err != nil {
 				return nil, fmt.Errorf("failed to enable firewall: %s", err)
 			}
 		} else {
@@ -1170,7 +1198,7 @@ func (r *ServiceResource) updateElestioService(ctx context.Context, service *ele
 	// Update firewall rules BEFORE adding custom domain names
 	// This ensures port 80 is open before Let's Encrypt tries to generate SSL certificates
 	if !state.FirewallEnabled.IsNull() && plan.FirewallEnabled.ValueBool() {
-		if err := firewall.ApplyChangesIfNeeded(ctx, service.ID, service.FirewallRules, state.FirewallUserRules, state.FirewallRemoveToolPorts, plan.FirewallUserRules, plan.FirewallRemoveToolPorts, diags, r.client); err != nil {
+		if err := firewall.ApplyChangesIfNeeded(ctx, service.ID, service.TemplateID, service.FirewallRules, state.FirewallUserRules, state.FirewallRemoveToolPorts, plan.FirewallUserRules, plan.FirewallRemoveToolPorts, diags, r.client); err != nil {
 			return nil, err
 		}
 	}
@@ -1312,7 +1340,7 @@ func convertElestioToTerraformFormat(ctx context.Context, data *ServiceResourceM
 	}
 	firewallPortsStr := strings.Join(firewallPorts, ",")
 	data.FirewallPorts = types.StringValue(firewallPortsStr)
-	data.FirewallUserRules = firewall.ExtractUserRules(ctx, service.FirewallRules, data.FirewallUserRules, diags)
+	data.FirewallUserRules = firewall.ExtractUserRules(ctx, service.TemplateID, service.FirewallRules, data.FirewallUserRules, diags)
 	if diags.HasError() {
 		return
 	}
@@ -1378,6 +1406,10 @@ func (r *ServiceResource) deleteServiceWithRetry(ctx context.Context, projectId 
 }
 
 func (r *ServiceResource) waitServiceDefaultConfiguration(ctx context.Context, service *elestio.Service, timeout time.Duration) (*elestio.Service, error) {
+	// About 3 minutes at the 10 seconds poll interval.
+	const maxOptionalFirewallPolls = 18
+	optionalFirewallPolls := 0
+
 	stateConf := retry.StateChangeConf{
 		Pending: []string{
 			"waiting",
@@ -1428,6 +1460,13 @@ func (r *ServiceResource) waitServiceDefaultConfiguration(ctx context.Context, s
 			// Alerts are enabled by default at service creation
 			if !utils.BoolValue(serviceR.AlertsEnabled).ValueBool() {
 				return struct{}{}, "waiting_alerts_enabled", nil
+			}
+
+			// The API also sets up a firewall on services without a port list, but
+			// not on every one, so this wait is limited.
+			if !r.HasCustomFirewallPorts && !utils.BoolValue(serviceR.FirewallEnabled).ValueBool() && optionalFirewallPolls < maxOptionalFirewallPolls {
+				optionalFirewallPolls++
+				return struct{}{}, "waiting_firewall_enabled", nil
 			}
 
 			return serviceR, "configured", nil

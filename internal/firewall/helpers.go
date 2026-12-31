@@ -3,6 +3,7 @@ package firewall
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -23,6 +24,10 @@ type RequiredPort struct {
 	Type        string   // "input" or "output" (lowercase in Terraform, mapped to uppercase in API)
 	Targets     []string // Required target CIDR blocks
 	DisplayName string   // Human-readable description
+
+	// AllowCustomTargets lets the user choose any non-empty set of sources.
+	// Targets is then only the default.
+	AllowCustomTargets bool
 }
 
 // GetDefaultTargets returns default CIDR targets (all IPv4 and IPv6)
@@ -42,8 +47,10 @@ func GetSystemRequiredPorts() []RequiredPort {
 			Port:        "22",
 			Protocol:    "tcp",
 			Type:        "input",
-			Targets:     GetDefaultTargets(),
+			Targets:     slices.Clone(automationSSHTargets),
 			DisplayName: "22/tcp/input (SSH)",
+
+			AllowCustomTargets: true,
 		},
 		{
 			Port:        "4242",
@@ -101,7 +108,7 @@ func ValidateRequiredPorts(
 	}
 
 	// Track which required ports are present and their targets
-	foundPorts := make(map[string][]string)
+	foundPorts := make(map[string]types.Set)
 	requiredPortsMap := make(map[string]RequiredPort)
 
 	for _, reqPort := range requiredPorts {
@@ -118,20 +125,22 @@ func ValidateRequiredPorts(
 		key := MakeFirewallRuleKey(port, protocol, ruleType)
 
 		if _, isRequired := requiredPortsMap[key]; isRequired {
-			var targets []string
-			d := rule.Targets.ElementsAs(ctx, &targets, true)
-			diags.Append(d...)
-			if diags.HasError() {
-				return false
-			}
-			foundPorts[key] = targets
+			foundPorts[key] = rule.Targets
 		}
 	}
 
 	// Check for missing required ports and validate targets
 	var errors []string
 	for key, reqPort := range requiredPortsMap {
-		targets, found := foundPorts[key]
+		targetSet, found := foundPorts[key]
+		if found && reqPort.AllowCustomTargets {
+			// An unknown set (value not known until apply) is not empty.
+			if targetSet.IsNull() || (!targetSet.IsUnknown() && len(targetSet.Elements()) == 0) {
+				errors = append(errors, fmt.Sprintf("%s must have at least one target", reqPort.DisplayName))
+			}
+			continue
+		}
+
 		if !found {
 			portMsg := fmt.Sprintf("%s must be added to firewall_user_rules with targets: %v", reqPort.DisplayName, reqPort.Targets)
 			if messageContext != "" {
@@ -139,6 +148,12 @@ func ValidateRequiredPorts(
 			}
 			errors = append(errors, portMsg)
 			continue
+		}
+
+		var targets []string
+		diags.Append(targetSet.ElementsAs(ctx, &targets, true)...)
+		if diags.HasError() {
+			return false
 		}
 
 		// Check if all required targets are present

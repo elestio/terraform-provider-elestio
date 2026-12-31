@@ -469,3 +469,6 @@ Some services have different default ports. **If you don't set `firewall_user_ru
 
 For CI-CD Target, Fugu, OpenResty, Mapzy and Jibri, the provider no longer turns off the firewall that Elestio sets up, unless you set `firewall_enabled = false`. Existing services keep their current setting.
 
+### Security
+
+- Built with Go 1.26.12 (was 1.26.10) and `golang.org/x/net` 0.64.0 (was 0.60.0). This fixes four advisories in `net/http` (GO-2026-6859, GO-2026-7049, GO-2026-7051 and GO-2026-7052).

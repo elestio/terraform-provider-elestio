@@ -49,7 +49,7 @@ func (p *ElestioProvider) Schema(ctx context.Context, req provider.SchemaRequest
 			},
 			"api_token": schema.StringAttribute{
 				MarkdownDescription: "Elestio API token." +
-					" You can find this token in the [security settings](https://dash.elest.io/account/security) of your account.",
+					" Create this token in the [security settings](https://dash.elest.io/account/security) of the dashboard.",
 				Optional:  true,
 				Sensitive: true,
 			},

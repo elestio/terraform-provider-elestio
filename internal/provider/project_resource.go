@@ -52,7 +52,10 @@ func (r *ProjectResource) Metadata(ctx context.Context, req resource.MetadataReq
 
 func (r *ProjectResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Project resource.",
+		MarkdownDescription: "Project resource." +
+			"\n\n!> **Warning:** You can no longer create, edit or delete a project with Terraform." +
+			" Use the [dashboard](https://dash.elest.io), then read the project with the `elestio_project` data source." +
+			" See [Troubleshooting](https://registry.terraform.io/providers/elestio/elestio/latest/docs#troubleshooting).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Project identifier.",

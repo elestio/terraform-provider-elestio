@@ -4,11 +4,14 @@ page_title: "elestio_project Resource - terraform-provider-elestio"
 subcategory: ""
 description: |-
   Project resource.
+  !> Warning: You can no longer create, edit or delete a project with Terraform. Use the dashboard https://dash.elest.io, then read the project with the elestio_project data source. See Troubleshooting https://registry.terraform.io/providers/elestio/elestio/latest/docs#troubleshooting.
 ---
 
 # elestio_project (Resource)
 
 Project resource.
+
+!> **Warning:** You can no longer create, edit or delete a project with Terraform. Use the [dashboard](https://dash.elest.io), then read the project with the `elestio_project` data source. See [Troubleshooting](https://registry.terraform.io/providers/elestio/elestio/latest/docs#troubleshooting).
 
 ## Example Usage
 

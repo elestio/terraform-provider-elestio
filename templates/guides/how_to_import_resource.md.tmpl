@@ -4,35 +4,7 @@ page_title: "How to import an existing resource"
 
 # Import an existing resource
 
-You can use the `terraform import` command to import in the Elestio state an existing project or service already running.
-
-## Project
-
-```shell
-# Import a project by specifying the project ID.
-terraform import elestio_project.myawesomeproject project_id
-```
-
-1. Declare the resource in your terraform file
-
-   ```tf
-   resource "elestio_project" "example_project" {
-    name = "example-project"
-   # ...
-   }
-   ```
-
-2. Retrieve your ProjectID on the [projects list page](https://dash.elest.io/projects).
-
-   ![projects list page](https://docs.elest.io/uploads/images/gallery/2023-01/scaled-1680-/screenshot-2023-01-08-at-02-01-12.png)
-
-3. Execute the import command
-
-   ```shell
-   terraform import elestio_project.example_project 2434
-   ```
-
-   Then you can run a `terraform apply` command and elestio will handle your project resource as an update and not a new resource to create.
+You can use the `terraform import` command to import in the Elestio state an existing service already running.
 
 ## Service
 
@@ -44,8 +16,12 @@ terraform import elestio_service.myawesomeservice project_id,service_id
 1. Declare the resource in your terraform file
 
    ```tf
+   data "elestio_project" "example_project" {
+    id = "2434" # ID of the project of the service
+   }
+
    resource "elestio_postgres" "example_postgres" {
-    project_id    = elestio_project.example_project.id
+    project_id    = data.elestio_project.example_project.id
     # ...
    }
    ```

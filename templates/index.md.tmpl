@@ -24,7 +24,14 @@ Terraform `0.13` and later:
 ## Authentication
 
 The Elestio provider offers a credentials (email and API token) based method for authentication.
-You can find your API token on your [account security page](https://dash.elest.io/account/security).
+
+**Before you start:**
+
+1. Create a project in the [dashboard](https://dash.elest.io) and note its project ID.
+2. Open https://dash.elest.io/account/security and create an API token. Give it access to that project only if possible, and set an expiration date.
+3. Copy the token when it is created. It is not shown again.
+
+-> **Note:** API tokens and projects can only be managed in the dashboard, not with Terraform.
 
 The following methods are supported :
 
@@ -144,3 +151,38 @@ Failing that, **protecting the content of the state file is strongly recommended
 
 The more general advice is that it's better to generate "secrets" outside of Terraform,
 and then distribute them securely to the system where Terraform will make use of them.
+
+## Troubleshooting
+
+### 403: This action is not available with an API token
+
+```
+This action is not available with an API token. Please use the Elestio dashboard.
+```
+
+The API returns this error (HTTP 403) when Terraform tries to create, edit or delete a project. This applies to every API token, even a token with access to all projects. Terraform can still read projects, and manage services and load balancers inside an existing project.
+
+If your configuration already has an `elestio_project` resource, do the following. Note the project ID first.
+
+1. Remove the project from the Terraform state:
+
+   ```sh
+   terraform state rm elestio_project.<name>
+   ```
+
+   Terraform stops managing the project. The project and its services are not deleted.
+
+2. Replace the resource with the `elestio_project` data source and the ID of the same project:
+
+   ```terraform
+   data "elestio_project" "<name>" {
+     id = "<project_id>"
+   }
+   ```
+
+   Then update the references from `elestio_project.<name>.id` to `data.elestio_project.<name>.id`.
+
+3. Run `terraform plan`. Check that no service will be replaced or destroyed before you apply.
+
+~> **Note:** `terraform destroy` also fails on the project until this is done. To delete a project, use the dashboard.
+

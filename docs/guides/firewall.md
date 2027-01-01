@@ -100,7 +100,7 @@ To view actual default rules for your service:
 
 ```terraform
 resource "elestio_postgresql" "database" {
-  project_id    = elestio_project.my_project.id
+  project_id    = data.elestio_project.my_project.id
   server_name   = "my-database"
   provider_name = "netcup"
   datacenter    = "nbg"
@@ -154,7 +154,7 @@ Limit PostgreSQL access to specific backend servers:
 
 ```terraform
 resource "elestio_postgresql" "database" {
-  project_id    = elestio_project.my_project.id
+  project_id    = data.elestio_project.my_project.id
   server_name   = "secure-db"
   provider_name = "netcup"
   datacenter    = "nbg"

@@ -18,10 +18,18 @@ Start by registering on the Elestio website: https://dash.elest.io/signup
 -> You will need to load some credits: https://dash.elest.io/account/payment
 <br>Don't worry, Elestio services are charged by the hour so this example won't cost much.
 
+## Create a project in the dashboard
+
+Create a project in the dashboard (https://dash.elest.io) and note its project ID.
+Terraform cannot create a project.
+
 ## Get API token
 
 You will need your API Token to identify yourself to the provider.
-You can find this token in the security settings of your account: https://dash.elest.io/account/security
+
+1. Open the security settings of the dashboard: https://dash.elest.io/account/security
+2. Create an API token. Give it access to your project only if possible, and set an expiration date.
+3. Copy the token when it is created. It is not shown again.
 
 ## Install Terraform CLI
 
@@ -89,7 +97,7 @@ Terraform v0.14.0 # any version >= v0.14.0 is OK
 
     Deployment time varies by service, provider, datacenter and server type.
 
-6.  You have created one Project and two PostgreSQL Services using Terraform! Visit the [Elestio Dashboard](https://dash.elest.io/) to see these resources.
+6.  You have created two PostgreSQL Services in your project using Terraform! Visit the [Elestio Dashboard](https://dash.elest.io/) to see these resources.
 
 ## (Optional) Access databases
 

@@ -34,14 +34,14 @@ provider "elestio" {
   api_token = "<elestio_api_token>"
 }
 
-# Create a project
-resource "elestio_project" "project" {
-  name = "Demo"
+# Read a project created in the dashboard
+data "elestio_project" "project" {
+  id = "2500" # ID of a project created in the dashboard
 }
 
 # Create a postgresql service
 resource "elestio_postgresql" "database" {
-  project_id    = elestio_project.project.id
+  project_id    = data.elestio_project.project.id
   provider_name = "netcup"
   datacenter    = "nbg"
   server_type   = "MEDIUM-2C-4G"
@@ -51,7 +51,14 @@ resource "elestio_postgresql" "database" {
 ## Authentication
 
 The Elestio provider offers a credentials (email and API token) based method for authentication.
-You can find your API token on your [account security page](https://dash.elest.io/account/security).
+
+**Before you start:**
+
+1. Create a project in the [dashboard](https://dash.elest.io) and note its project ID.
+2. Open https://dash.elest.io/account/security and create an API token. Give it access to that project only if possible, and set an expiration date.
+3. Copy the token when it is created. It is not shown again.
+
+-> **Note:** API tokens and projects can only be managed in the dashboard, not with Terraform.
 
 The following methods are supported :
 
@@ -94,7 +101,7 @@ When using this method, you may omit the Elestio `provider` block entirely:
 
 ### Optional
 
-- `api_token` (String, Sensitive) Elestio API token. You can find this token in the [security settings](https://dash.elest.io/account/security) of your account.
+- `api_token` (String, Sensitive) Elestio API token. Create this token in the [security settings](https://dash.elest.io/account/security) of the dashboard.
 - `email` (String) Elestio email address. This is the email address with which you registered on the [Elestio website](https://dash.elest.io/).
 
 ## Sign-in limits and session reuse
@@ -177,3 +184,38 @@ Failing that, **protecting the content of the state file is strongly recommended
 
 The more general advice is that it's better to generate "secrets" outside of Terraform,
 and then distribute them securely to the system where Terraform will make use of them.
+
+## Troubleshooting
+
+### 403: This action is not available with an API token
+
+```
+This action is not available with an API token. Please use the Elestio dashboard.
+```
+
+The API returns this error (HTTP 403) when Terraform tries to create, edit or delete a project. This applies to every API token, even a token with access to all projects. Terraform can still read projects, and manage services and load balancers inside an existing project.
+
+If your configuration already has an `elestio_project` resource, do the following. Note the project ID first.
+
+1. Remove the project from the Terraform state:
+
+   ```sh
+   terraform state rm elestio_project.<name>
+   ```
+
+   Terraform stops managing the project. The project and its services are not deleted.
+
+2. Replace the resource with the `elestio_project` data source and the ID of the same project:
+
+   ```terraform
+   data "elestio_project" "<name>" {
+     id = "<project_id>"
+   }
+   ```
+
+   Then update the references from `elestio_project.<name>.id` to `data.elestio_project.<name>.id`.
+
+3. Run `terraform plan`. Check that no service will be replaced or destroyed before you apply.
+
+~> **Note:** `terraform destroy` also fails on the project until this is done. To delete a project, use the dashboard.
+

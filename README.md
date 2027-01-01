@@ -10,7 +10,7 @@ Elestio is a fully managed DevOps platform to deploy your code and open-source s
 Let's deploy a **PostgreSQL** database in a few minutes.
 
 - [Signup for Elestio](https://dash.elest.io/signup)
-- [Get your API Token](https://dash.elest.io/account/security)
+- [Create a project and an API token in the dashboard](https://dash.elest.io/account/security)
 - Create a file named `main.tf` with the content below:
 
 ```hcl
@@ -29,13 +29,13 @@ provider "elestio" {
 }
 
 # Project that will contain the postgres service
-resource "elestio_project" "project" {
-  name             = "Demo"
+data "elestio_project" "project" {
+  id = "2500" # ID of a project created in the dashboard
 }
 
 # Service postgres
 resource "elestio_postgresql" "postgres" {
-  project_id    = elestio_project.project.id
+  project_id    = data.elestio_project.project.id
   provider_name = "netcup"
   datacenter    = "nbg"
   server_type   = "MEDIUM-2C-4G"

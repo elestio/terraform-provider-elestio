@@ -11,7 +11,8 @@ If you have any doubt, you can check the final code of this guide in this reposi
 ## Prepare the dependencies
 
 -   [Sign up for Elestio if you haven't already](https://dash.elest.io/signup)
--   [Get your API token in the security settings page of your account ](https://dash.elest.io/account/security)
+-   Create a project in the [dashboard](https://dash.elest.io) and note its project ID
+-   [Create an API token in the security settings of the dashboard](https://dash.elest.io/account/security). Copy it when it is created, it is not shown again
 -   [Download and install Terraform](https://www.terraform.io/downloads)
 
 You need a Terraform CLI version equal or higher than v0.14.0.
@@ -103,14 +104,14 @@ This section will explain how to organize a basic Terraform project :
     ```hcl
     # add to main.tf
 
-    # Create a Project
-    resource "elestio_project" "pg_project" {
-      name             = "PostgreSQL Project"
+    # Read your project
+    data "elestio_project" "my_project" {
+      id = "2500" # ID of a project created in the dashboard
     }
     ```
 
-    To contain our PostgreSQL service, we will have to create a new project on Elestio.  
-    Instead of using the web interface, we can also declare it via terraform.
+    Our PostgreSQL service needs a project. Projects are created in the dashboard, not with Terraform.  
+    The data source reads your project. Replace `2500` with your project ID.
 
 6. **In the same `main.tf` file, add the following lines :**
 
@@ -119,7 +120,7 @@ This section will explain how to organize a basic Terraform project :
 
     # Create a PostgreSQL Service
     resource "elestio_postgresql" "my_service" {
-      project_id       = elestio_project.my_project.id
+      project_id       = data.elestio_project.my_project.id
       provider_name    = "netcup"
       datacenter       = "nbg"
       server_type      = "MEDIUM-2C-4G"
@@ -134,7 +135,7 @@ This section will explain how to organize a basic Terraform project :
     }
     ```
 
-    Terraform takes care of managing the dependencies and creating the different resources in the right order. As you can see, `project_id` will be filled with the value of the Project Resource that will be created.
+    Terraform takes care of managing the dependencies and creating the different resources in the right order. As you can see, `project_id` will be filled with the ID read by the project data source.
 
 ## Apply the Terraform configuration
 
@@ -158,7 +159,7 @@ This section will explain how to organize a basic Terraform project :
 
     Deployment time varies by service, provider, datacenter and server type.
 
-4. **Voila, you have created a Project and PostgreSQL Service using Terraform !**
+4. **Voila, you have created a PostgreSQL Service in your project using Terraform !**
 
     You can visit the [Elestio web dashboard](https://dash.elest.io/) to see these ressources.
 
